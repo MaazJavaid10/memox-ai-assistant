@@ -1,4 +1,4 @@
-# Memox AI Sales Assistant (Free + Open Source)
+# Memox AI Sales Assistant
 
 Monorepo POC for the Memox technical task:
 - `backend`: Django + DRF + Channels API/WebSocket
@@ -8,17 +8,26 @@ Monorepo POC for the Memox technical task:
 ## Prerequisites
 - Python 3.13+
 - Node.js 22+
-- Ollama installed locally
+- **Azure OpenAI** (recommended): deployment + API key in `backend/.env` (see below)
+- **Ollama** (optional fallback): local model if Azure is not configured
 
 ## Backend Setup
 ```bash
 cd backend
 py -m venv .venv
-.\.venv\Scripts\python -m pip install django djangorestframework channels numpy ollama
+.\.venv\Scripts\python -m pip install -r requirements.txt
+copy .env.example .env
+# Edit .env: set AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_API_KEY, AZURE_OPENAI_DEPLOYMENT, AZURE_OPENAI_API_VERSION
 .\.venv\Scripts\python manage.py migrate
 .\.venv\Scripts\python manage.py seed_documents
 .\.venv\Scripts\python manage.py runserver
 ```
+
+Chat generation order: **Azure OpenAI** (if `AZURE_OPENAI_API_KEY` is set) → **Ollama** → short offline fallback message.
+
+**Never commit `backend/.env` or paste API keys into the repo.** If a key was exposed, rotate it in Azure.
+
+With `DEBUG=True`, the API allows cross-origin requests from any dev URL (fixes admin “Save” when Next.js runs on `localhost`, `127.0.0.1`, or a LAN IP like `192.168.x.x`).
 
 ## Frontend Setup
 ```bash
@@ -47,9 +56,21 @@ cd backend
 .\.venv\Scripts\python manage.py test
 ```
 
-## Ollama
-Pull a lightweight model before chatting:
+## Azure OpenAI (chat)
+
+Set these in `backend/.env` (see `backend/.env.example`):
+
+- `AZURE_OPENAI_ENDPOINT` — e.g. `https://your-resource.openai.azure.com`
+- `AZURE_OPENAI_API_KEY`
+- `AZURE_OPENAI_DEPLOYMENT` — deployment name (e.g. `gpt-5.4`)
+- `AZURE_OPENAI_API_VERSION` — e.g. `2025-01-01-preview`
+
+The backend calls the chat completions API for the deployment you configure.
+
+## Ollama (optional fallback)
+
+If Azure is not configured or fails:
+
 ```bash
 ollama pull llama3.2:3b
 ```
-If Ollama is unavailable, backend falls back to deterministic sales-safe responses.

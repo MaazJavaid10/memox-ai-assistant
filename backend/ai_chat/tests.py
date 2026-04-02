@@ -23,6 +23,3 @@ class AgentTests(TestCase):
     def test_history_model(self):
         lead = Lead.objects.create(external_id="lead-test")
         self.assertEqual(lead.turns.count(), 0)
-from django.test import TestCase
-
-# Create your tests here.

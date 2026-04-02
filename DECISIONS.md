@@ -1,10 +1,11 @@
 - Chose a monorepo to keep backend/frontend setup simple for reviewers.
-- Kept stack fully free/open-source by using local embeddings and local Ollama inference.
+- Added Azure OpenAI for primary chat (deployment + API key via `backend/.env`); Ollama remains an optional local fallback.
+- Kept local hash-based embeddings for retrieval so ingestion does not require a separate embedding API.
 - Implemented hash-based normalized embeddings to avoid heavy GPU/runtime dependencies while preserving semantic-ish retrieval behavior.
 - Used JSON embedding storage in SQLite for zero-cost local development and simple inspection.
 - Added retrieval source attribution with document title and chunk index in both API and widget.
 - Designed chat responses as structured payloads (`answer`, `sources`, `intent`, `handoff_required`) instead of plain strings.
 - Implemented rule-first intent classification for deterministic `pricing|availability|general|conversion` routing.
-- Added graceful fallback response when Ollama call fails to keep UX stable offline.
+- Added graceful fallback chain: Azure first, then Ollama, then a short offline-safe message when both fail.
 - Included a seeding command and realistic shipping-container sample docs for repeatable demos.
 - Prioritized visible process and modular services so each requirement maps to a dedicated function/class.

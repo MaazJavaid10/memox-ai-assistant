@@ -1,14 +1,25 @@
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import numpy as np
 import ollama
 from django.conf import settings
+from openai import AzureOpenAI
 
 from ai_chat.models import ConversationTurn, Lead
 from documents.models import Chunk
 from documents.services import generate_embedding
+
+logger = logging.getLogger(__name__)
+
+SALES_SYSTEM_MESSAGE = (
+    "You are a helpful B2B shipping container sales assistant. "
+    "Answer using only the grounded context when it is provided; cite sources as [DocumentTitle#chunk_index]. "
+    "If context is insufficient, say what is missing and ask a focused follow-up. "
+    "Sound like a knowledgeable rep and guide prospects toward a clear next step (quote, call, or order)."
+)
 
 
 def cosine_similarity(vec_a: list[float], vec_b: list[float]) -> float:
@@ -45,11 +56,9 @@ def build_prompt(query: str, context: list[dict[str, Any]]) -> str:
     context_text = "\n\n".join(
         [f"[{item['document_title']}#{item['chunk_index']}] {item['content']}" for item in context]
     )
-    return (
-        "You are a helpful B2B shipping container sales assistant. "
-        "Use only grounded context, cite sources like [Doc#Chunk], and guide toward conversion.\n\n"
-        f"Context:\n{context_text}\n\nUser question:\n{query}"
-    )
+    if not context_text.strip():
+        return f"User question:\n{query}"
+    return f"Grounded context:\n{context_text}\n\nUser question:\n{query}"
 
 
 def classify_intent(message: str) -> str:
@@ -63,15 +72,59 @@ def classify_intent(message: str) -> str:
     return "general"
 
 
-def generate_answer(prompt: str) -> str:
+def _generate_answer_azure(prompt: str) -> str | None:
+    if not getattr(settings, "AZURE_OPENAI_API_KEY", None):
+        return None
+    if not getattr(settings, "AZURE_OPENAI_ENDPOINT", None):
+        return None
+    try:
+        client = AzureOpenAI(
+            azure_endpoint=settings.AZURE_OPENAI_ENDPOINT,
+            api_key=settings.AZURE_OPENAI_API_KEY,
+            api_version=settings.AZURE_OPENAI_API_VERSION,
+        )
+        completion = client.chat.completions.create(
+            model=settings.AZURE_OPENAI_DEPLOYMENT,
+            messages=[
+                {"role": "system", "content": SALES_SYSTEM_MESSAGE},
+                {"role": "user", "content": prompt},
+            ],
+        )
+        choice = completion.choices[0].message
+        text = (choice.content or "").strip()
+        return text or None
+    except Exception as exc:
+        logger.warning("Azure OpenAI chat failed: %s", exc)
+        return None
+
+
+def _generate_answer_ollama(prompt: str) -> str | None:
     try:
         response = ollama.chat(
             model=settings.OLLAMA_MODEL,
-            messages=[{"role": "user", "content": prompt}],
+            messages=[
+                {"role": "system", "content": SALES_SYSTEM_MESSAGE},
+                {"role": "user", "content": prompt},
+            ],
         )
-        return response["message"]["content"]
-    except Exception:
-        return "I can help with container specs, pricing, and delivery options. Share your target quantity and location for a quote."
+        text = (response.get("message") or {}).get("content") or ""
+        return text.strip() or None
+    except Exception as exc:
+        logger.warning("Ollama chat failed: %s", exc)
+        return None
+
+
+def generate_answer(prompt: str) -> str:
+    text = _generate_answer_azure(prompt)
+    if text:
+        return text
+    text = _generate_answer_ollama(prompt)
+    if text:
+        return text
+    return (
+        "I can help with container specs, pricing, and delivery options. "
+        "Share your target quantity and location for a quote."
+    )
 
 
 def handle_message(message: str, lead_id: str) -> dict[str, Any]:
