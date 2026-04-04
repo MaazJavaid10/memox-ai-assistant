@@ -96,9 +96,9 @@ export default function AdminPage() {
   return (
     <main className="mx-auto max-w-5xl p-6">
       <h1 className="mb-4 text-2xl font-bold">Document Admin</h1>
-      <p className="mb-2 text-sm text-gray-600">
+      {/* <p className="mb-2 text-sm text-gray-600">
         API: {API_URL} — set <code className="rounded bg-gray-100 px-1">NEXT_PUBLIC_API_URL</code> if needed.
-      </p>
+      </p> */}
       {error ? (
         <div className="mb-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</div>
       ) : null}
